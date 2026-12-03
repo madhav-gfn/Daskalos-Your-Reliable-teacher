@@ -119,7 +119,7 @@ def quiz_generator(state: LearningState) -> LearningState:
         f"Generate a quiz for chapter '{state.get('chapter', '')}' and topic '{state.get('topic', '')}'."
     )
     quiz_payload = call_groq_with_retry(
-        "llama-3.3-70b-versatile",
+        "openai/gpt-oss-120b",
         system_prompt,
         user_request,
         prompt_name="quiz_generator",
@@ -162,7 +162,7 @@ def feedback_agent(state: LearningState) -> LearningState:
         subject=state["subject"],
     )
     feedback_output = call_groq_with_retry(
-        "llama-3.3-70b-versatile",
+        "openai/gpt-oss-120b",
         system_prompt,
         "Evaluate this answer.",
         prompt_name="feedback_agent",

@@ -18,7 +18,7 @@ from .prompt_registry import render_versioned
 from .state import LearningState
 from .subject_agents import _format_context, _format_student_memory, call_groq_with_retry
 
-REFLECTION_MODEL = "llama-3.1-8b-instant"
+REFLECTION_MODEL = "openai/gpt-oss-20b"
 
 _RETRY_NODE_FOR_AGENT = {
     "math_agent": "math_agent",

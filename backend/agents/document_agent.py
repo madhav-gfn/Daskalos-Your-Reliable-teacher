@@ -83,7 +83,7 @@ def document_tutor(state: LearningState) -> LearningState:
         student_memory=_format_student_memory(state, state.get("topic", "")),
     )
     teaching_output = call_groq_with_retry(
-        "llama-3.3-70b-versatile",
+        "openai/gpt-oss-120b",
         system_prompt,
         _build_user_message(state),
         prompt_name="generic_tutor",
@@ -118,7 +118,7 @@ def extract_topics(chunks: list[dict], filename: str) -> tuple[str, list[str]]:
 
     system_prompt, prompt_version = render_versioned("topic_extraction", filename=filename, sample=sample)
     payload = call_groq_with_retry(
-        "llama-3.3-70b-versatile",
+        "openai/gpt-oss-120b",
         system_prompt,
         "Generate the title and topic list now.",
         prompt_name="topic_extraction",

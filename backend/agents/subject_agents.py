@@ -15,7 +15,7 @@ from .prompt_registry import render_versioned
 from .state import LearningState
 from .tools import TOOL_SPECS, execute_tool_call
 
-TEACHING_MODEL = "llama-3.3-70b-versatile"
+TEACHING_MODEL = "openai/gpt-oss-120b"
 MAX_TOOL_ITERATIONS = 4
 
 # Phase 3B: SSE streaming for the teaching-generation step only (Supervisor/
@@ -31,13 +31,12 @@ MAX_TOOL_ITERATIONS = 4
 # completely unaffected unless a route opts in.
 stream_sink: ContextVar[Callable[[str], None] | None] = ContextVar("stream_sink", default=None)
 
-# Phase 3B follow-up fix: llama-3.3-70b-versatile occasionally emits a tool
-# call as literal text content instead of a real `tool_calls` delta (the same
-# malformed-generation quirk _run_subject_agent's corrective-retry already
-# handles - see the comment there, e.g. `<function=search_ncert {...}>` seen
-# live). Non-streaming callers never notice, since that raw text just fails
-# json.loads and gets silently retried - but a live token stream would
-# otherwise show the user that internal-looking fragment as it's typed out.
+# Phase 3B follow-up fix: a model can emit a tool call as literal text content
+# instead of a real `tool_calls` delta. The corrective retry in
+# _run_subject_agent handles this malformed-generation quirk (e.g.
+# `<function=search_ncert {...}>` seen live). Non-streaming callers are
+# unaffected, but a live token stream would otherwise show the internal
+# fragment as it's typed out.
 # Buffered long enough to classify (a real answer starts with `{`), then
 # either forwarded normally or suppressed for the rest of that message.
 _TOOL_NAMES = "|".join(re.escape(spec["function"]["name"]) for spec in TOOL_SPECS)
@@ -476,13 +475,10 @@ def _run_subject_agent(state: LearningState, prompt_name: str, agent_name: str) 
 
     for _ in range(MAX_TOOL_ITERATIONS):
         try:
-            # max_attempts=1: Groq/llama-3.3-70b-versatile occasionally emits a
-            # malformed function-call token (seen live, e.g. a stray space in
-            # `<function=search_ncert {...}>`) that its own server-side
-            # validation then rejects with a 400. Retrying with the *same*
-            # messages just reproduces it near-deterministically at this
-            # temperature, so don't burn attempts here - handle it below with
-            # an actual corrective nudge instead.
+            # max_attempts=1: a malformed function-call token (e.g. a stray
+            # space in `<function=search_ncert {...}>`) can fail server-side
+            # validation with a 400. Retrying the same messages often
+            # reproduces it, so handle it below with a corrective nudge.
             response = _create_completion(
                 max_attempts=1,
                 model=TEACHING_MODEL,

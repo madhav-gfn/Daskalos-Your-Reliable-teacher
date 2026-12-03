@@ -8,7 +8,7 @@ from .prompt_registry import render_versioned
 from .state import LearningState
 from .subject_agents import call_groq_with_retry
 
-SUPERVISOR_MODEL = "llama-3.1-8b-instant"
+SUPERVISOR_MODEL = "openai/gpt-oss-20b"
 
 _VALID_ACTIONS = {"teach", "revise_prerequisite", "quiz", "feedback", "complete"}
 _MASTERY_REVISION_THRESHOLD = 0.5

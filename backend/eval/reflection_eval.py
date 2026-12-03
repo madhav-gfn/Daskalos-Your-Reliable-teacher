@@ -35,7 +35,7 @@ from agents.prompt_registry import render_versioned  # noqa: E402
 from agents.subject_agents import _format_context, call_groq_with_retry  # noqa: E402
 from rag.retriever import retrieve  # noqa: E402
 
-REFLECTION_MODEL = "llama-3.1-8b-instant"
+REFLECTION_MODEL = "openai/gpt-oss-20b"
 
 _SEEDS = [
     {

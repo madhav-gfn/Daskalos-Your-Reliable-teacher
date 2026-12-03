@@ -408,7 +408,8 @@ flowchart TD
 ```
 
 **Supervisor over if/else routing.** `agents/supervisor.py` is an LLM
-decision node (`llama-3.1-8b-instant`, kept cheap since it runs every turn),
+decision node (`openai/gpt-oss-20b`, the smaller model since it runs every
+turn),
 not a hardcoded state machine. It sees the current `LearningState`, the
 student's Memory model, and the prerequisite map for the current topic, and
 picks the next action as strict JSON. Its `revise_prerequisite` choice is
@@ -421,8 +422,9 @@ curriculum a student isn't ready for.
 
 **Learning Agents with real tool choice, not fixed retrieval.** The subject
 agents (`agents/subject_agents.py`) used to always do one retrieval + one Groq
-call. They now run a bounded tool-calling loop (Groq native tool-calling,
-capped at 4 iterations) with three tools: `search_ncert` (grounds the
+call. They now use `openai/gpt-oss-120b` and run a bounded tool-calling loop
+(Groq native tool-calling, capped at 4 iterations) with three tools:
+`search_ncert` (grounds the
 explanation in the actual textbook chunks), `get_prerequisites` (backs the
 Supervisor's redirect decision), and `python_calculator` (a restricted
 AST-walking evaluator, not `eval()`, that verifies a computed numeric answer
@@ -433,7 +435,7 @@ produced.
 
 **Reflection Agent gates output before the Supervisor ever sees it.**
 `agents/reflection.py` sits between the Learning Agents and the Supervisor.
-A cheap `llama-3.1-8b-instant` call checks whether the teaching output is
+A fast `openai/gpt-oss-20b` call checks whether the teaching output is
 grounded in the retrieved chunks, curriculum-appropriate for the grade, and
 paced right for the student's tracked mastery. On failure it routes back to
 the same Learning Agent exactly once with the critique appended to the
