@@ -570,7 +570,8 @@ Each document also gets its own FAISS index under `rag/index/custom/<document_id
 | `DATABASE_URL` | NeonDB Postgres DSN (`postgresql://...`) |
 | `UPSTASH_REDIS_REST_URL` | Upstash Redis REST URL (`https://...upstash.io`) |
 | `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token |
-| `EMBEDDING_PROVIDER` | `huggingface` or `google` |
+| `RAG_RETRIEVAL_MODE` | `lexical` (default, local BM25) or `vector` (uses embedding inference) |
+| `EMBEDDING_PROVIDER` | `huggingface` or `google` (used for vector retrieval and indexing) |
 | `HF_API_TOKEN` | Hugging Face token |
 | `HF_EMBEDDING_MODEL` | e.g. `microsoft/harrier-oss-v1-0.6b` |
 | `CLERK_ISSUER` | Clerk instance Frontend API URL, e.g. `https://your-instance.clerk.accounts.dev` — used to fetch the public JWKS for JWT verification (no secret key needed) |

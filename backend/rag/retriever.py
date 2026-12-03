@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import re
+from collections import Counter
+from math import log
 from pathlib import Path
 
 # Restrict threading at the OS level before importing faiss.
@@ -11,11 +15,16 @@ os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 import faiss
 
-from rag.embeddings import embed_texts
+from rag.embeddings import EmbeddingError, embed_texts
 
 INDEX_DIR = Path(__file__).resolve().parent / "index"
 _INDEX_CACHE: dict[tuple[str, int], faiss.Index] = {}
 _META_CACHE: dict[tuple[str, int], list[dict]] = {}
+RETRIEVAL_MODE = os.getenv("RAG_RETRIEVAL_MODE", "lexical").strip().lower()
+logger = logging.getLogger(__name__)
+
+if RETRIEVAL_MODE not in {"lexical", "vector"}:
+    raise ValueError("RAG_RETRIEVAL_MODE must be 'lexical' or 'vector'.")
 
 
 class NCERTIndexNotFound(FileNotFoundError):
@@ -72,6 +81,74 @@ def _chapter_matches(metadata: dict, chapter: str) -> bool:
     )
 
 
+def _lexical_retrieve(
+    query: str,
+    metadata: list[dict],
+    chapter: str | None,
+    top_k: int,
+) -> list[dict]:
+    query_terms = Counter(re.findall(r"\w+", query.casefold()))
+    if not query_terms or top_k <= 0:
+        return []
+
+    documents = []
+    document_frequencies: Counter[str] = Counter()
+    total_length = 0
+    for item in metadata:
+        tokens = re.findall(r"\w+", str(item.get("text", "")).casefold())
+        if not tokens:
+            continue
+        frequencies = Counter(tokens)
+        documents.append((item, frequencies, len(tokens)))
+        document_frequencies.update(frequencies.keys())
+        total_length += len(tokens)
+
+    if not documents:
+        return []
+
+    document_count = len(documents)
+    average_length = total_length / document_count
+    results: list[dict] = []
+    for item, frequencies, document_length in documents:
+        if chapter and not _chapter_matches(item, chapter):
+            continue
+
+        bm25_score = 0.0
+        for term, query_frequency in query_terms.items():
+            term_frequency = frequencies.get(term, 0)
+            if not term_frequency:
+                continue
+            inverse_document_frequency = log(
+                1
+                + (document_count - document_frequencies[term] + 0.5)
+                / (document_frequencies[term] + 0.5)
+            )
+            length_normalizer = 1.5 * (
+                1 - 0.75 + 0.75 * document_length / average_length
+            )
+            bm25_score += (
+                query_frequency
+                * inverse_document_frequency
+                * term_frequency
+                * 2.5
+                / (term_frequency + length_normalizer)
+            )
+
+        if bm25_score <= 0:
+            continue
+        results.append(
+            {
+                "text": item["text"],
+                "chapter_title": item.get("chapter_title"),
+                "chapter_num": item.get("chapter_num"),
+                "page_start": item.get("page_start"),
+                "score": 1 / (1 + bm25_score),
+            }
+        )
+
+    return sorted(results, key=lambda item: item["score"])[:top_k]
+
+
 def retrieve(
     query: str,
     subject: str,
@@ -80,7 +157,17 @@ def retrieve(
     top_k: int = 5,
 ) -> list[dict]:
     index, metadata = _load_index(subject, grade)
-    query_embedding = embed_texts([query], task="query")
+    if RETRIEVAL_MODE == "lexical":
+        return _lexical_retrieve(query, metadata, chapter, top_k)
+
+    try:
+        query_embedding = embed_texts([query], task="query")
+    except EmbeddingError as exc:
+        logger.warning(
+            "Embedding search failed; using lexical NCERT retrieval instead: %s",
+            exc,
+        )
+        return _lexical_retrieve(query, metadata, chapter, top_k)
 
     search_k = index.ntotal if chapter else min(max(top_k, 5), index.ntotal)
     distances, indices = index.search(query_embedding, search_k)
@@ -156,7 +243,17 @@ def evict_document_index(document_id: str) -> None:
 
 def retrieve_document(query: str, document_id: str, top_k: int = 5) -> list[dict]:
     index, metadata = _load_custom_index(document_id)
-    query_embedding = embed_texts([query], task="query")
+    if RETRIEVAL_MODE == "lexical":
+        return _lexical_retrieve(query, metadata, chapter=None, top_k=top_k)
+
+    try:
+        query_embedding = embed_texts([query], task="query")
+    except EmbeddingError as exc:
+        logger.warning(
+            "Embedding search failed; using lexical document retrieval instead: %s",
+            exc,
+        )
+        return _lexical_retrieve(query, metadata, chapter=None, top_k=top_k)
 
     search_k = min(max(top_k, 5), index.ntotal)
     distances, indices = index.search(query_embedding, search_k)
